@@ -217,7 +217,7 @@ namespace ILCompiler.ObjectWriter
                         if (newLsdaSymbols != null)
                             newLsdaSymbols[i] = lsdaSymbolName;
                         lsdaSectionWriter.EmitSymbolDefinition(lsdaSymbolName);
-                        EmitLsda(nodeWithCodeInfo, frameInfos, i, _lsdaSectionWriter, ref mainLsdaOffset);
+                        EmitLsda(nodeWithCodeInfo, frameInfos, i, lsdaSectionWriter, ref mainLsdaOffset);
                     }
 
                     Utf8String framSymbolName = _utf8StringBuilder.Clear().Append("_fram"u8).Append(FormatUtf8Int(i_str, i)).Append(currentSymbolName).ToUtf8String();
