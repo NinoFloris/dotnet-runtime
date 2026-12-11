@@ -372,6 +372,19 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+        private uint GetRelocationSymbolIndex(int sectionIndex, Utf8String name)
+        {
+            uint index = _symbolNameToIndex[name];
+            if (sectionIndex == EhFrameSectionIndex && _symbols[(int)index].Section is { UnwindSymbolIndex: > 0 } section)
+            {
+                // Replacing the symbol leaves the addend unchanged. It already includes any funclet offset.
+                Debug.Assert(_symbols[(int)index].Value == 0);
+                return section.UnwindSymbolIndex;
+            }
+
+            return index;
+        }
+
         private protected override void EmitRelocations(int sectionIndex, List<SymbolicRelocation> relocationList)
         {
             switch (_machine)
@@ -409,7 +422,7 @@ namespace ILCompiler.ObjectWriter
                 _sections[sectionIndex].RelocationStream = relocationStream;
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_HIGHLOW => R_386_32,
@@ -436,7 +449,7 @@ namespace ILCompiler.ObjectWriter
                 _sections[sectionIndex].RelocationStream = relocationStream;
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_HIGHLOW => R_X86_64_32,
@@ -465,7 +478,7 @@ namespace ILCompiler.ObjectWriter
                 _sections[sectionIndex].RelocationStream = relocationStream;
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_ABSOLUTE => R_ARM_NONE,
@@ -503,7 +516,7 @@ namespace ILCompiler.ObjectWriter
                 _sections[sectionIndex].RelocationStream = relocationStream;
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_DIR64 => R_AARCH64_ABS64,
@@ -539,7 +552,7 @@ namespace ILCompiler.ObjectWriter
                 _sections[sectionIndex].RelocationStream = relocationStream;
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_DIR64 => R_LARCH_64,
@@ -576,7 +589,7 @@ namespace ILCompiler.ObjectWriter
 
                 foreach (SymbolicRelocation symbolicRelocation in relocationList)
                 {
-                    uint symbolIndex = _symbolNameToIndex[symbolicRelocation.SymbolName];
+                    uint symbolIndex = GetRelocationSymbolIndex(sectionIndex, symbolicRelocation.SymbolName);
                     uint type = symbolicRelocation.Type switch
                     {
                         IMAGE_REL_BASED_DIR64 => R_RISCV_64,
@@ -921,6 +934,7 @@ namespace ILCompiler.ObjectWriter
             public required string Name { get; init; }
             public required Stream Stream { get; init; }
             public Stream RelocationStream { get; set; } = Stream.Null;
+            public uint UnwindSymbolIndex { get; set; }
             public ElfSectionDefinition GroupSection { get; init; }
             public ElfSectionDefinition LinkSection { get; set; }
         }

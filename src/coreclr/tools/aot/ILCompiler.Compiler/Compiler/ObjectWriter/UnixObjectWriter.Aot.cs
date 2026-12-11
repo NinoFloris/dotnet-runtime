@@ -23,11 +23,8 @@ namespace ILCompiler.ObjectWriter
     {
         // Exception handling sections
         private SectionWriter _lsdaSectionWriter;
-        private int _ehFrameSectionIndex;
         private DwarfCie _dwarfCie;
         private DwarfEhFrame _dwarfEhFrame;
-
-        protected int EhFrameSectionIndex => _ehFrameSectionIndex;
 
         // Debugging
         private DwarfBuilder _dwarfBuilder;
@@ -56,7 +53,7 @@ namespace ILCompiler.ObjectWriter
             ehFrameSectionWriter = GetOrCreateSection(EhFrameSection);
             _lsdaSectionWriter.EmitAlignment(8);
             ehFrameSectionWriter.EmitAlignment(8);
-            _ehFrameSectionIndex = ehFrameSectionWriter.SectionIndex;
+            EhFrameSectionIndex = ehFrameSectionWriter.SectionIndex;
 
             // We always use the same CIE in DWARF EH frames, so create and emit it now
             bool is64Bit = _nodeFactory.Target.Architecture switch

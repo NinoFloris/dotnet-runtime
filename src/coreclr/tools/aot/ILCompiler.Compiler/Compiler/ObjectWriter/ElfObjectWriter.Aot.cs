@@ -59,6 +59,17 @@ namespace ILCompiler.ObjectWriter
         {
             if (_machine is not EM_ARM)
             {
+                // The linker must discard the FDE with this copy of the COMDAT method.
+                // Its global symbol could resolve to the winning copy in another object.
+                ElfSectionDefinition section = _sections[sectionWriter.SectionIndex];
+                if (section.GroupSection != null && nodeWithCodeInfo.FrameInfos is { Length: > 0 })
+                {
+                    Debug.Assert(sectionWriter.Position == 0);
+                    Debug.Assert(section.UnwindSymbolIndex == 0);
+                    section.UnwindSymbolIndex = (uint)_symbols.Count;
+                    _symbols.Add(new ElfSymbol { Section = section, Info = STT_SECTION });
+                }
+
                 base.EmitUnwindInfo(sectionWriter, nodeWithCodeInfo, currentSymbolName);
                 return;
             }
