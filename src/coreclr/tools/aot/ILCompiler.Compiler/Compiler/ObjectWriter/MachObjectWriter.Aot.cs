@@ -278,24 +278,25 @@ namespace ILCompiler.ObjectWriter
             return unwindCode;
         }
 
-        private protected override bool EmitCompactUnwinding(Utf8String startSymbolName, ulong length, Utf8String lsdaSymbolName, byte[] blob)
+        private protected override uint? GetCompactUnwindEncoding(byte[] blob)
         {
-            uint encoding = _compactUnwindDwarfCode;
+            if (_cpuType != CPU_TYPE_ARM64)
+                return null;
 
-            if (_cpuType == CPU_TYPE_ARM64)
-            {
-                encoding = GetArm64CompactUnwindCode(blob);
-            }
+            uint encoding = GetArm64CompactUnwindCode(blob);
+            return encoding == _compactUnwindDwarfCode ? null : encoding;
+        }
 
+        private protected override void EmitCompactUnwinding(Utf8String startSymbolName, ulong length, Utf8String lsdaSymbolName, uint? encoding)
+        {
+            // DWARF frames still need a compact unwind entry pointing to the FDE.
             _compactUnwindCodes.Add(new CompactUnwindCode(
                 PcStartSymbolName: startSymbolName,
                 PcLength: (uint)length,
-                Code: encoding | (encoding != _compactUnwindDwarfCode && !lsdaSymbolName.IsNull ? 0x40000000u : 0), // UNWIND_HAS_LSDA
-                LsdaSymbolName: encoding != _compactUnwindDwarfCode ? lsdaSymbolName : default,
+                Code: (encoding ?? _compactUnwindDwarfCode) | (encoding.HasValue && !lsdaSymbolName.IsNull ? 0x40000000u : 0), // UNWIND_HAS_LSDA
+                LsdaSymbolName: encoding.HasValue ? lsdaSymbolName : default,
                 PersonalitySymbolName: default
             ));
-
-            return encoding != _compactUnwindDwarfCode;
         }
 
         private protected override bool UseFrameNames => true;

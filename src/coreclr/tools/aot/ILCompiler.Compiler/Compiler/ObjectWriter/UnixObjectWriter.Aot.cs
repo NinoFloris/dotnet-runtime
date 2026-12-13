@@ -45,7 +45,10 @@ namespace ILCompiler.ObjectWriter
 
         private protected virtual bool UseFrameNames => false;
 
-        private protected virtual bool EmitCompactUnwinding(Utf8String startSymbolName, ulong length, Utf8String lsdaSymbolName, byte[] blob) => false;
+        // A null encoding means the frame needs a DWARF FDE.
+        private protected virtual uint? GetCompactUnwindEncoding(byte[] blob) => null;
+
+        private protected virtual void EmitCompactUnwinding(Utf8String startSymbolName, ulong length, Utf8String lsdaSymbolName, uint? encoding) { }
 
         private protected override void CreateEhSections()
         {
@@ -177,6 +180,8 @@ namespace ILCompiler.ObjectWriter
                 nodeWithCodeInfo is ISymbolDefinitionNode)
             {
                 bool useFrameNames = UseFrameNames;
+                bool isMachO = _nodeFactory.Target.IsApplePlatform;
+                uint? singleFrameEncoding = frameInfos.Length == 1 ? GetCompactUnwindEncoding(frameInfos[0].BlobData) : null;
                 SectionWriter lsdaSectionWriter;
 
                 Utf8String[] newLsdaSymbols = null;
@@ -188,7 +193,10 @@ namespace ILCompiler.ObjectWriter
                 else
                 {
                     lsdaSectionWriter = _lsdaSectionWriter;
-                    if (LsdaCache.IsCacheable(nodeWithCodeInfo) && !useFrameNames)
+
+                    // Keep funclet LSDAs with their parent. ld-classic also requires a distinct LSDA for each DWARF FDE.
+                    bool canShare = !isMachO || singleFrameEncoding.HasValue;
+                    if (canShare && LsdaCache.IsCacheable(nodeWithCodeInfo))
                     {
                         emittedLsdaSymbols = _lsdaCache.FindCachedLsda(nodeWithCodeInfo);
                         if (emittedLsdaSymbols == null)
@@ -228,7 +236,9 @@ namespace ILCompiler.ObjectWriter
 
                     Utf8String startSymbolName = useFrameNames && start != 0 ? framSymbolName : currentSymbolName;
                     ulong length = (ulong)(end - start);
-                    if (!EmitCompactUnwinding(startSymbolName, length, lsdaSymbolName, blob))
+                    uint? encoding = frameInfos.Length == 1 ? singleFrameEncoding : GetCompactUnwindEncoding(blob);
+                    EmitCompactUnwinding(startSymbolName, length, lsdaSymbolName, encoding);
+                    if (!encoding.HasValue)
                     {
                         var fde = new DwarfFde(
                             _dwarfCie,
