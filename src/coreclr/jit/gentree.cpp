@@ -5707,12 +5707,12 @@ void Compiler::gtPrepareOperandsForReordering(GenTree** firstOp, GenTree** secon
 
 //------------------------------------------------------------------------
 // Given an address expression, compute its costs and addressing mode opportunities,
-// and mark addressing mode candidates as GTF_DONT_CSE.
+// and mark addressing mode candidates with GTF_ADDRMODE_NO_CSE.
 //
 // Arguments:
 //    addr   - The address expression
 //    costEx - The execution cost of this address expression (in/out arg to be updated)
-//    costEx - The size cost of this address expression (in/out arg to be updated)
+//    costSz - The size cost of this address expression (in/out arg to be updated)
 //    type   - The type of the value being referenced by the parent of this address expression.
 //
 // Return Value:
@@ -5752,14 +5752,11 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
         assert((mul == 0) || (mul == 1) || (mul == naturalMul));
 #endif
 
-        // We can form a complex addressing mode, so mark each of the interior
-        // nodes with GTF_ADDRMODE_NO_CSE and calculate a more accurate cost.
-        addr->gtFlags |= GTF_ADDRMODE_NO_CSE;
-
-        int originalAddrCostEx = addr->GetCostEx();
-        int originalAddrCostSz = addr->GetCostSz();
-        int addrModeCostEx     = 0;
-        int addrModeCostSz     = 0;
+        bool markAddrMode       = true;
+        int  originalAddrCostEx = addr->GetCostEx();
+        int  originalAddrCostSz = addr->GetCostSz();
+        int  addrModeCostEx     = 0;
+        int  addrModeCostSz     = 0;
 
 #ifdef TARGET_XARCH
         // addrmodeCount is the count of items that we used to form
@@ -5905,12 +5902,25 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
             addrModeCostSz += idx->GetCostSz();
         }
 
-        if (cns != 0)
+        // A displacement that does not fit LDR/STR is loaded into a pointer-sized
+        // register, even if the same constant would fit a shifted ADD immediate.
+        // Structs and split accesses have no single instruction width here.
+        if ((cns != 0) && isPow2(naturalMul) && !emitter::canEncodeLoadOrStoreOffset(cns, emitTypeSize(type)))
         {
-            if (cns >= (4096 * genTypeSize(type)))
+            const unsigned count = emitter::getMovImmInstructionCount(cns, EA_PTRSIZE);
+            addrModeCostEx += count;
+            addrModeCostSz += 4 * count;
+
+            // If one ADD/SUB can form the address, let CSE share it. Otherwise
+            // sharing the offset alone still allows register-offset addressing.
+            GenTree* offset = addr->gtGetOp2();
+            if ((base == addr->gtGetOp1()) && offset->IsCnsIntOrI() && !offset->IsIconHandle() &&
+                emitter::canEncodeAddSubImm(cns))
             {
-                addrModeCostEx += 1;
-                addrModeCostSz += 4;
+                // Undo the shifted immediate discount on the ADD operand. Different
+                // bases can still share this offset in a register.
+                offset->SetCosts(count, 4 * count);
+                markAddrMode = false;
             }
         }
 #elif defined(TARGET_LOONGARCH64)
@@ -5987,12 +5997,15 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
 
         assert((base != nullptr) || (idx != nullptr && mul >= 2));
 
-        // Walk 'addr' identifying non-overflow ADDs that will be part of the address mode.
-        // Note that we will be modifying 'op1' and 'op2' so that eventually they should
-        // map to the base and index.
+        // Protect the ADDs that form the address mode. The walk also
+        // identifies the index so we can protect its scale below.
         GenTree* op1 = addr;
         GenTree* op2 = nullptr;
-        gtWalkOp(&op1, &op2, base, false);
+        if (markAddrMode)
+        {
+            addr->gtFlags |= GTF_ADDRMODE_NO_CSE;
+            gtWalkOp(&op1, &op2, base, false);
+        }
 
         // op1 and op2 are now descendents of the root GT_ADD of the addressing mode.
 #if defined(TARGET_XARCH)
