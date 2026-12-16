@@ -5204,6 +5204,20 @@ void Compiler::gtWalkOp(GenTree** op1WB, GenTree** op2WB, GenTree* base, bool co
         GenTree*   addOp1 = add->gtGetOp1();
         GenTree*   addOp2 = add->gtGetOp2();
 
+#ifdef TARGET_ARM64
+        // A load/store with a displacement needs a separate register for
+        // base + index. Leave that computation available for CSE when the
+        // index is a local. Other expressions may still fold to constants.
+        if (add == base)
+        {
+            GenTree* index = addOp2->OperIs(GT_LSH, GT_MUL) ? addOp2->gtGetOp1() : addOp2;
+            if (index->OperIs(GT_LCL_VAR))
+            {
+                break;
+            }
+        }
+#endif
+
         if (constOnly && (!addOp2->IsCnsIntOrI() || !addOp2->AsIntCon()->ImmedValCanBeFolded(this, GT_ADD)))
         {
             break;

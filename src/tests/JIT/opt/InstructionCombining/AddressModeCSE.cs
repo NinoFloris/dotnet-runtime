@@ -27,6 +27,11 @@ public class AddressModeCSE
 
         UpdateLargeOffset(ref data[0], 5);
         Assert.Equal(5, data[65537]);
+
+        Assert.Equal(10, StoreBeforeIndex(ref data[0], 4, 23));
+        Assert.Equal(23, data[1]);
+        Assert.Equal(23, data[2]);
+        Assert.Equal(23, data[3]);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -78,5 +83,17 @@ public class AddressModeCSE
         // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{x[0-9]+}}]
         // ARM64: str {{w[0-9]+}}, [{{x[0-9]+}}, {{x[0-9]+}}]
         Unsafe.Add(ref p, 65537) = Unsafe.Add(ref p, 65537) + delta;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int StoreBeforeIndex(ref int p, nint index, int value)
+    {
+        // Each displacement folds, but the indexed base can be computed once.
+        // ARM64: add {{x[0-9]+}}, {{x[0-9]+}}, {{x[0-9]+}}, {{ *}}LSL #2
+        // ARM64-NOT: add {{x[0-9]+}},
+        Unsafe.Add(ref Unsafe.Add(ref p, index), -1) = value;
+        Unsafe.Add(ref Unsafe.Add(ref p, index), -2) = value;
+        Unsafe.Add(ref Unsafe.Add(ref p, index), -3) = value;
+        return Unsafe.Add(ref Unsafe.Add(ref p, index), -4);
     }
 }
