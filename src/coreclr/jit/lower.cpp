@@ -8306,8 +8306,6 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
                 {
                     // Check containment safety against the parent node - this will ensure that LEA with the contained
                     // index will itself always be contained. We do not support uncontained LEAs with contained indices.
-
-                    // TODO: Make sure that genCreateAddrMode marks such BFIZ candidates as GTF_DONT_CSE for better CQ.
                     MakeSrcContained(addrMode, index);
                 }
             }

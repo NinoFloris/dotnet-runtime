@@ -7,6 +7,56 @@ using Xunit;
 public class AddressModeCSE
 {
     [Fact]
+    public static void SharedIndexExpressions()
+    {
+        int[] words = { 7, 11, 13, 17, 19, 23 };
+        byte[] bytes = { 2, 3, 5, 7, 11, 13 };
+        for (int i = -1; i <= 1; i++)
+        {
+            int sum = words[1 + i] + words[4 + i];
+            Assert.Equal(sum, ReadUnsigned(ref words[0], ref words[3], (uint)(i + 1)));
+            Assert.Equal(sum, ReadNext(ref words[1], ref words[4], i - 1));
+            Assert.Equal(bytes[1 + i] + bytes[4 + i], ReadBytes(ref bytes[1], ref bytes[4], i));
+            Assert.Equal(sum ^ ((19L * i) | (61L * i)), ReadAndMultiply(ref words[1], ref words[4], i, 19, 61));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadUnsigned(ref int p, ref int q, uint index)
+    {
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW #2]
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW #2]
+        return Unsafe.Add(ref p, (nuint)index) + Unsafe.Add(ref q, (nuint)index);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadNext(ref int p, ref int q, int index)
+    {
+        // Share the addition, leaving both extensions in the loads.
+        // ARM64: add {{w[0-9]+}}, {{w[0-9]+}}, #1
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #2]
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #2]
+        return Unsafe.Add(ref p, index + 1) + Unsafe.Add(ref q, index + 1);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadBytes(ref byte p, ref byte q, int index)
+    {
+        // ARM64: ldrb {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW
+        // ARM64: ldrb {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW
+        return Unsafe.Add(ref p, index) + Unsafe.Add(ref q, index);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ReadAndMultiply(ref int p, ref int q, int index, long x, long y)
+    {
+        // Only the loads can absorb the extension. The products can share it.
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #2]
+        // ARM64: ldr {{w[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #2]
+        return (Unsafe.Add(ref p, index) + Unsafe.Add(ref q, index)) ^ ((x * index) | (y * index));
+    }
+
+    [Fact]
     public static void TestEntryPoint()
     {
         int[] data = new int[65538];
