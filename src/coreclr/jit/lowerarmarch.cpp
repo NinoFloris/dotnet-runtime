@@ -96,7 +96,7 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
             case GT_ADD:
             case GT_SUB:
 #ifdef TARGET_ARM64
-                return emitter::emitIns_valid_imm_for_add(immVal, size);
+                return emitter::canEncodeAddSubImm(immVal);
             case GT_CMPXCHG:
             case GT_LOCKADD:
             case GT_XORR:
@@ -104,9 +104,9 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
             case GT_XADD:
                 return m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics)
                            ? false
-                           : emitter::emitIns_valid_imm_for_add(immVal, size);
+                           : emitter::canEncodeAddSubImm(immVal);
 #elif defined(TARGET_ARM)
-                return emitter::emitIns_valid_imm_for_add(immVal, flags);
+                return emitter::canEncodeAddSubImm(immVal, flags);
 #endif
                 break;
 
@@ -119,13 +119,13 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
             case GT_GT:
             case GT_CMP:
             case GT_BOUNDS_CHECK:
-                return emitter::emitIns_valid_imm_for_cmp(immVal, size);
+                return emitter::canEncodeAddSubImm(immVal);
             case GT_AND:
             case GT_OR:
             case GT_XOR:
             case GT_TEST_EQ:
             case GT_TEST_NE:
-                return emitter::emitIns_valid_imm_for_alu(immVal, size);
+                return emitter::canEncodeBitMaskImm(immVal, size);
             case GT_JCMP:
                 assert(immVal == 0);
                 return true;
@@ -143,7 +143,7 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
             case GT_AND:
             case GT_OR:
             case GT_XOR:
-                return emitter::emitIns_valid_imm_for_alu(immVal);
+                return emitter::canEncodeAluImm(immVal);
 #endif // TARGET_ARM
 
 #ifdef TARGET_ARM64
@@ -2283,14 +2283,13 @@ bool Lowering::IsValidConstForMovImm(GenTreeHWIntrinsic* node)
     if (op1->IsCnsIntOrI())
     {
         const ssize_t dataValue = op1->AsIntCon()->IconValue();
-        return m_compiler->GetEmitter()->emitIns_valid_imm_for_movi(dataValue,
-                                                                    emitActualTypeSize(node->GetSimdBaseType()));
+        return emitter::canEncodeMoviImm(dataValue, emitActualTypeSize(node->GetSimdBaseType()));
     }
     else if (op1->IsCnsFltOrDbl())
     {
         assert(varTypeIsFloating(node->GetSimdBaseType()));
         const double dataValue = op1->AsDblCon()->DconValue();
-        return m_compiler->GetEmitter()->emitIns_valid_imm_for_fmov(dataValue);
+        return emitter::canEncodeFloatImm8(dataValue);
     }
 
     return false;
@@ -3083,7 +3082,7 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
         // form is vldr Rdst, [Rbase + imm] with a more limited constraint on the imm.
         GenTreeAddrMode* lea = addr->AsAddrMode();
         int              cns = lea->Offset();
-        if (lea->HasIndex() || !emitter::emitIns_valid_imm_for_vldst_offset(cns))
+        if (lea->HasIndex() || !emitter::canEncodeVfpLoadOrStoreOffset(cns))
         {
             if (indirNode->OperIs(GT_STOREIND))
             {
@@ -3332,8 +3331,7 @@ void Lowering::ContainCheckCast(GenTreeCast* node)
                     {
                         var_types loadType = varTypeIsSmall(castToType) ? castToType : castOp->TypeGet();
 
-                        if (emitter::emitIns_valid_imm_for_ldst_offset(addr->AsAddrMode()->Offset(),
-                                                                       emitTypeSize(loadType)))
+                        if (emitter::canEncodeLoadOrStoreOffset(addr->AsAddrMode()->Offset(), emitTypeSize(loadType)))
                         {
                             srcIsContainable = true;
                         }

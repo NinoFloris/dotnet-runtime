@@ -1856,28 +1856,28 @@ bool CodeGenInterface::validDispForLdSt(target_ssize_t disp, var_types type)
 
 bool CodeGenInterface::validImmForAlu(target_ssize_t imm)
 {
-    return emitter::emitIns_valid_imm_for_alu(imm);
+    return emitter::canEncodeAluImm(imm);
 }
 
 bool CodeGenInterface::validImmForMov(target_ssize_t imm)
 {
-    return emitter::emitIns_valid_imm_for_mov(imm);
+    return emitter::canEncodeMovImm(imm);
 }
 
 bool CodeGenInterface::validImmForAdd(target_ssize_t imm, insFlags flags)
 {
-    return emitter::emitIns_valid_imm_for_add(imm, flags);
+    return emitter::canEncodeAddSubImm(imm, flags);
 }
 
 bool CodeGen::arm_Valid_Imm_For_Add(target_ssize_t imm, insFlags flags)
 {
-    return emitter::emitIns_valid_imm_for_add(imm, flags);
+    return emitter::canEncodeAddSubImm(imm, flags);
 }
 
 // Check "add Rd,SP,i10"
 bool CodeGen::arm_Valid_Imm_For_Add_SP(target_ssize_t imm)
 {
-    return emitter::emitIns_valid_imm_for_add_sp(imm);
+    return emitter::canEncodeAddSpImm(imm);
 }
 
 bool CodeGenInterface::validImmForBL(ssize_t addr)

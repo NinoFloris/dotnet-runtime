@@ -1025,31 +1025,22 @@ public:
 // true if this 'imm' can be encoded as a input operand to a mov instruction
 static bool emitIns_valid_imm_for_mov(INT64 imm, emitAttr size);
 
-// true if this 'imm' can be encoded as a input operand to a vector movi instruction
-static bool emitIns_valid_imm_for_movi(INT64 imm, emitAttr size);
+// True if 'imm' can be encoded by MOVI or MVNI for the given element size.
+static bool canEncodeMoviImm(INT64 imm, emitAttr elemsize);
 
-// true if this 'immDbl' can be encoded as a input operand to a fmov instruction
-static bool emitIns_valid_imm_for_fmov(double immDbl);
+// True if 'imm' can be encoded by ADD, SUB, CMP or CMN, reversing the opcode for negative values.
+static bool canEncodeAddSubImm(INT64 imm);
 
-// true if this 'imm' can be encoded as a input operand to an add instruction
-static bool emitIns_valid_imm_for_add(INT64 imm, emitAttr size = EA_8BYTE);
+// True if this 'imm' can be encoded as the offset in a ldr/str instruction
+static bool canEncodeLoadOrStoreOffset(INT64 imm, emitAttr attr);
 
-// true if this 'imm' can be encoded as a input operand to a cmp instruction
-static bool emitIns_valid_imm_for_cmp(INT64 imm, emitAttr size);
+// True if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
+static bool canEncodeUnscaledLoadOrStoreOffset(INT64 imm);
 
-// true if this 'imm' can be encoded as a input operand to an alu instruction
-static bool emitIns_valid_imm_for_alu(INT64 imm, emitAttr size);
+// True if 'imm' fits the unsigned five-bit immediate of CCMP or CCMN.
+static bool canEncodeCcmpImm(INT64 imm);
 
-// true if this 'imm' can be encoded as the offset in a ldr/str instruction
-static bool emitIns_valid_imm_for_ldst_offset(INT64 imm, emitAttr size);
-
-// true if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
-static bool emitIns_valid_imm_for_unscaled_ldst_offset(INT64 imm);
-
-// true if this 'imm' can be encoded as a input operand to a ccmp instruction
-static bool emitIns_valid_imm_for_ccmp(INT64 imm);
-
-// true if 'imm' can be encoded as an offset in a ldp/stp instruction
+// True if 'imm' can be encoded as an offset in a ldp/stp instruction
 static bool canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr size);
 
 // true if 'imm' can use the left shifted by 12 bits encoding
@@ -1058,16 +1049,16 @@ static bool canEncodeWithShiftImmBy12(INT64 imm);
 // Normalize the 'imm' so that the upper bits, as defined by 'size' are zero
 static INT64 normalizeImm64(INT64 imm, emitAttr size);
 
-// true if 'imm' can be encoded using a 'bitmask immediate', also returns the encoding if wbBMI is non-null
+// True if 'imm' fits a logical instruction's bitmask immediate. Return the encoding in wbBMI if requested.
 static bool canEncodeBitMaskImm(INT64 imm, emitAttr size, emitter::bitMaskImm* wbBMI = nullptr);
 
-// true if 'imm' can be encoded using a 'halfword immediate', also returns the encoding if wbHWI is non-null
+// True if 'imm' can be encoded using a 'halfword immediate', also returns the encoding if wbHWI is non-null
 static bool canEncodeHalfwordImm(INT64 imm, emitAttr size, emitter::halfwordImm* wbHWI = nullptr);
 
-// true if 'imm' can be encoded using a 'byteShifted immediate', also returns the encoding if wbBSI is non-null
+// True if 'imm' can be encoded using a 'byteShifted immediate', also returns the encoding if wbBSI is non-null
 static bool canEncodeByteShiftedImm(INT64 imm, emitAttr size, bool allow_MSL, emitter::byteShiftedImm* wbBSI = nullptr);
 
-// true if 'immDbl' can be encoded using a 'float immediate', also returns the encoding if wbFPI is non-null
+// True if 'immDbl' fits the floating-point immediate of FMOV. Return the encoding in wbFPI if requested.
 static bool canEncodeFloatImm8(double immDbl, emitter::floatImm8* wbFPI = nullptr);
 
 // Returns true if 'value' is a legal signed immediate with 'bits' number of bits.

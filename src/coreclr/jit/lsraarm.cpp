@@ -531,7 +531,7 @@ int LinearScan::BuildNode(GenTree* tree)
             }
             else if (lea->HasBase())
             {
-                if (!emitter::emitIns_valid_imm_for_add(offset, INS_FLAGS_DONT_CARE))
+                if (!emitter::canEncodeAddSubImm(offset, INS_FLAGS_DONT_CARE))
                 {
                     // We need a register when we have an offset that is too large to encode in the add instruction.
                     buildInternalIntRegisterDefForNode(tree);

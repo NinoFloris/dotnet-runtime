@@ -6351,7 +6351,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 8;
                     costEx = 2;
                 }
-                else if (emitter::emitIns_valid_imm_for_add(imm, size))
+                else if (emitter::canEncodeAddSubImm(imm))
                 {
                     costSz = 2;
                     costEx = 1;
@@ -6521,7 +6521,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 2 + 8;
                 }
 #elif defined(TARGET_ARM64)
-                if (tree->IsFloatPositiveZero() || emitter::emitIns_valid_imm_for_fmov(tree->AsDblCon()->DconValue()))
+                if (tree->IsFloatPositiveZero() || emitter::canEncodeFloatImm8(tree->AsDblCon()->DconValue()))
                 {
                     // Zero and certain other immediates can be specially created with a single instruction
                     // These can be cheaply reconstituted but still take up 4-bytes of native codegen

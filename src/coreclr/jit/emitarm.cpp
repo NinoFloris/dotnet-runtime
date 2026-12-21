@@ -1374,10 +1374,10 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_alu() returns true when the immediate 'imm'
+ *  canEncodeAluImm() returns true when the immediate 'imm'
  *   can be encoded using the 12-bit funky Arm immediate encoding
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_alu(int imm)
+/*static*/ bool emitter::canEncodeAluImm(int imm)
 {
     if (isModImmConst(imm))
         return true;
@@ -1386,10 +1386,10 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_mov() returns true when the immediate 'imm'
+ *  canEncodeMovImm() returns true when the immediate 'imm'
  *   can be encoded using a single mov or mvn instruction.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_mov(int imm)
+/*static*/ bool emitter::canEncodeMovImm(int imm)
 {
     if ((imm & 0x0000ffff) == imm) // 16-bit immediate
         return true;
@@ -1402,20 +1402,20 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_small_mov() returns true when the immediate 'imm'
+ *  canEncodeSmallMovImm() returns true when the immediate 'imm'
  *   can be encoded using a single 2-byte mov instruction.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_small_mov(regNumber reg, int imm, insFlags flags)
+/*static*/ bool emitter::canEncodeSmallMovImm(regNumber reg, int imm, insFlags flags)
 {
     return isLowRegister(reg) && insSetsFlags(flags) && ((imm & 0x00ff) == imm);
 }
 
 /*****************************************************************************
  *
- *  emitins_valid_imm_for_add() returns true when the immediate 'imm'
+ *  canEncodeAddSubImm() returns true when the immediate 'imm'
  *   can be encoded using a single add or sub instruction.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_add(int imm, insFlags flags)
+/*static*/ bool emitter::canEncodeAddSubImm(int imm, insFlags flags)
 {
     if ((unsigned_abs(imm) <= 0x00000fff) && (flags != INS_FLAGS_SET)) // 12-bit immediate via add/sub
         return true;
@@ -1428,10 +1428,10 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitins_valid_imm_for_cmp() returns true if this 'imm'
+ *  canEncodeCmpImm() returns true if this 'imm'
  *   can be encoded as a input operand to an cmp instruction.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_cmp(int imm, insFlags flags)
+/*static*/ bool emitter::canEncodeCmpImm(int imm, insFlags flags)
 {
     if (isModImmConst(imm)) // funky arm immediate
         return true;
@@ -1442,10 +1442,10 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_add_sp() returns true when the immediate 'imm'
+ *  canEncodeAddSpImm() returns true when the immediate 'imm'
  *   can be encoded in "add Rd,SP,i10".
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_add_sp(int imm)
+/*static*/ bool emitter::canEncodeAddSpImm(int imm)
 {
     if ((imm & 0x03fc) == imm)
         return true;
@@ -1454,10 +1454,10 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_ldst_offset() returns true when the immediate 'imm'
+ *  canEncodeLoadOrStoreOffset() returns true when the immediate 'imm'
  *   can be encoded as the offset in a ldr/str instruction.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_ldst_offset(int imm, emitAttr size)
+/*static*/ bool emitter::canEncodeLoadOrStoreOffset(int imm, emitAttr size)
 {
     if ((imm & 0x0fff) == imm)
         return true; // encodable using IF_T2_K1
@@ -1468,11 +1468,11 @@ DONE:
 
 /*****************************************************************************
  *
- *  emitIns_valid_imm_for_vldst_offset() returns true when the immediate 'imm'
+ *  canEncodeVfpLoadOrStoreOffset() returns true when the immediate 'imm'
  *   can be encoded as the offset in a vldr/vstr instruction, i.e. when it is
  *   a non-negative multiple of 4 that is less than 1024.
  */
-/*static*/ bool emitter::emitIns_valid_imm_for_vldst_offset(int imm)
+/*static*/ bool emitter::canEncodeVfpLoadOrStoreOffset(int imm)
 {
     if ((imm & 0x3fc) == imm)
         return true;
@@ -4101,7 +4101,7 @@ void emitter::emitIns_R_AR(instruction ins, emitAttr attr, regNumber ireg, regNu
 
     if (ins == INS_lea)
     {
-        if (emitter::emitIns_valid_imm_for_add(offs, INS_FLAGS_DONT_CARE))
+        if (emitter::canEncodeAddSubImm(offs, INS_FLAGS_DONT_CARE))
         {
             emitIns_R_R_I(INS_add, attr, ireg, reg, offs);
         }
@@ -7970,7 +7970,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
                 emitAttr         leaAttr                = emitTypeSize(lea);
                 emitAttr         leaBasePartialAddrAttr = EA_IS_GCREF_OR_BYREF(leaAttr) ? EA_BYREF : EA_PTRSIZE;
 
-                if (emitIns_valid_imm_for_add(offset, INS_FLAGS_DONT_CARE))
+                if (canEncodeAddSubImm(offset, INS_FLAGS_DONT_CARE))
                 {
                     if (lsl > 0)
                     {
@@ -8037,7 +8037,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
                     emitIns_R_S(ins, attr, dataReg, lclNum, offset);
                 }
             }
-            else if (emitIns_valid_imm_for_ldst_offset(offset, attr))
+            else if (canEncodeLoadOrStoreOffset(offset, attr))
             {
                 // Then load/store dataReg from/to [memBase + offset]
                 emitIns_R_R_I(ins, attr, dataReg, memBase->GetRegNum(), offset);
@@ -8071,7 +8071,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
 
         if (offset != 0)
         {
-            assert(emitIns_valid_imm_for_add(offset, INS_FLAGS_DONT_CARE));
+            assert(canEncodeAddSubImm(offset, INS_FLAGS_DONT_CARE));
             emitIns_R_R_I(ins, attr, dataReg, addr->GetRegNum(), offset);
         }
         else

@@ -8170,7 +8170,7 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
         // Generally, we try to avoid creating addressing modes for volatile INDs so we can then use
         // ldar/stlr instead of ldr/str + dmb. Although, with Arm 8.4+'s RCPC2 we can handle unscaled
         // addressing modes (if the offset fits into 9 bits)
-        if ((scale > 1) || (!emitter::emitIns_valid_imm_for_unscaled_ldst_offset(offset)) || (index != nullptr))
+        if ((scale > 1) || (!emitter::canEncodeUnscaledLoadOrStoreOffset(offset)) || (index != nullptr))
         {
             return false;
         }
@@ -13380,7 +13380,7 @@ void Lowering::ContainCheckConditionalCompare(GenTreeCCMP* cmp)
     {
         target_ssize_t immVal = (target_ssize_t)op2->AsIntCon()->IconValue();
 
-        if (emitter::emitIns_valid_imm_for_ccmp(immVal))
+        if (emitter::canEncodeCcmpImm(immVal))
         {
             MakeSrcContained(cmp, op2);
         }

@@ -2447,8 +2447,8 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     return false;
 }
 
-// true if this 'imm' can be encoded as a input operand to a vector movi instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_movi(INT64 imm, emitAttr elemsize)
+// Check whether MOVI or MVNI can encode the immediate.
+/*static*/ bool emitter::canEncodeMoviImm(INT64 imm, emitAttr elemsize)
 {
     if (elemsize == EA_8BYTE)
     {
@@ -2482,17 +2482,11 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     return false;
 }
 
-// true if this 'imm' can be encoded as a input operand to a fmov instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_fmov(double immDbl)
-{
-    if (canEncodeFloatImm8(immDbl))
-        return true;
-
-    return false;
-}
-
-// true if this 'imm' can be encoded as a input operand to an add instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_add(INT64 imm, emitAttr size)
+//------------------------------------------------------------------------
+// canEncodeAddSubImm: ADD, SUB and their comparison aliases accept a 12-bit
+// immediate, optionally shifted left by 12. Negative values reverse the opcode.
+//
+/*static*/ bool emitter::canEncodeAddSubImm(INT64 imm)
 {
     if (unsigned_abs(imm) <= 0x0fff)
         return true;
@@ -2502,29 +2496,14 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     return false;
 }
 
-// true if this 'imm' can be encoded as a input operand to an non-add/sub alu instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_cmp(INT64 imm, emitAttr size)
-{
-    return emitIns_valid_imm_for_add(imm, size);
-}
-
-// true if this 'imm' can be encoded as a input operand to an non-add/sub alu instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_alu(INT64 imm, emitAttr size)
-{
-    if (canEncodeBitMaskImm(imm, size))
-        return true;
-
-    return false;
-}
-
-// true if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_unscaled_ldst_offset(INT64 imm)
+// True if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
+/*static*/ bool emitter::canEncodeUnscaledLoadOrStoreOffset(INT64 imm)
 {
     return (imm >= -256) && (imm <= 255);
 }
 
-// true if this 'imm' can be encoded as the offset in a ldr/str instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_ldst_offset(INT64 imm, emitAttr attr)
+// True if this 'imm' can be encoded as the offset in a ldr/str instruction
+/*static*/ bool emitter::canEncodeLoadOrStoreOffset(INT64 imm, emitAttr attr)
 {
     if (imm == 0)
         return true; // Encodable using IF_LS_2A
@@ -2545,13 +2524,13 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     return false; // not encodable
 }
 
-// true if this 'imm' can be encoded as a input operand to a ccmp instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_ccmp(INT64 imm)
+// CCMP and CCMN take an unsigned five-bit immediate.
+/*static*/ bool emitter::canEncodeCcmpImm(INT64 imm)
 {
     return ((imm & 0x01f) == imm);
 }
 
-// true if 'imm' can be encoded as an offset in a ldp/stp instruction
+// True if 'imm' can be encoded as an offset in a ldp/stp instruction
 /*static*/ bool emitter::canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr attr)
 {
     assert((attr == EA_4BYTE) || (attr == EA_8BYTE) || (attr == EA_16BYTE));
@@ -6046,14 +6025,14 @@ void emitter::emitIns_R_R_Imm(instruction ins, emitAttr attr, regNumber reg1, re
         case INS_adds:
         case INS_sub:
         case INS_subs:
-            immFits = emitter::emitIns_valid_imm_for_add(imm, attr);
+            immFits = emitter::canEncodeAddSubImm(imm);
             break;
 
         case INS_ands:
         case INS_and:
         case INS_eor:
         case INS_orr:
-            immFits = emitter::emitIns_valid_imm_for_alu(imm, attr);
+            immFits = emitter::canEncodeBitMaskImm(imm, attr);
             break;
 
         default:
@@ -15073,7 +15052,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
 
                 emitAttr addType = varTypeIsGC(memBase) ? EA_BYREF : EA_PTRSIZE;
 
-                if (emitIns_valid_imm_for_add(offset, EA_8BYTE))
+                if (canEncodeAddSubImm(offset))
                 {
                     if (lsl > 0)
                     {
@@ -15170,7 +15149,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
                 emitIns_R_R_I(ins, attr, dataReg, REG_R18, addr->AsIntCon()->IconValue(), INS_OPTS_NONE,
                               INS_SCALABLE_OPTS_NONE, canPeephole);
             }
-            else if (emitIns_valid_imm_for_ldst_offset(offset, emitTypeSize(indir->TypeGet())))
+            else if (canEncodeLoadOrStoreOffset(offset, emitTypeSize(indir->TypeGet())))
             {
                 // Then load/store dataReg from/to [memBase + offset]
                 emitIns_R_R_I(ins, attr, dataReg, memBase->GetRegNum(), offset, INS_OPTS_NONE, INS_SCALABLE_OPTS_NONE,

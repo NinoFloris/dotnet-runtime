@@ -1688,8 +1688,7 @@ instruction CodeGen::genGetVolatileLdStIns(instruction   currentIns,
 
     // With RCPC2 (arm64 v8.4+) we can work with simple addressing modes like [reg + simm9]
     const bool shouldUseRcpc2 = !addrIsInReg && indir->Addr()->OperIs(GT_LEA) && !indir->HasIndex() &&
-                                (indir->Scale() == 1) &&
-                                emitter::emitIns_valid_imm_for_unscaled_ldst_offset(indir->Offset()) &&
+                                (indir->Scale() == 1) && emitter::canEncodeUnscaledLoadOrStoreOffset(indir->Offset()) &&
                                 m_compiler->compOpportunisticallyDependsOn(InstructionSet_Rcpc2);
 
     if (shouldUseRcpc2)
@@ -1926,14 +1925,12 @@ public:
 
     void LoadReg(int offset, unsigned regSizeBytes)
     {
-        canEncodeAllLoads =
-            canEncodeAllLoads && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
+        canEncodeAllLoads = canEncodeAllLoads && emitter::canEncodeLoadOrStoreOffset(offset, EA_SIZE(regSizeBytes));
     }
 
     void StoreReg(int offset, unsigned regSizeBytes)
     {
-        canEncodeAllStores =
-            canEncodeAllStores && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
+        canEncodeAllStores = canEncodeAllStores && emitter::canEncodeLoadOrStoreOffset(offset, EA_SIZE(regSizeBytes));
     }
 
     bool CanEncodeAllLoads() const
@@ -4290,7 +4287,7 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
             //
             bool useLargeOffsetSeq = m_compiler->GetInterruptible() && (size == EA_BYREF);
 
-            if (!useLargeOffsetSeq && emitter::emitIns_valid_imm_for_add(offset))
+            if (!useLargeOffsetSeq && emitter::canEncodeAddSubImm(offset))
             {
                 // Generate code to set tmpReg = base + index*scale
                 genScaledAdd(size, tmpReg, memBase->GetRegNum(), index->GetRegNum(), scale);
@@ -4352,7 +4349,7 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
     {
         GenTree* memBase = lea->Base();
 
-        if (emitter::emitIns_valid_imm_for_add(offset))
+        if (emitter::canEncodeAddSubImm(offset))
         {
             if (offset != 0)
             {

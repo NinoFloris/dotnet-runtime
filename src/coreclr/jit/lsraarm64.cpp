@@ -722,7 +722,7 @@ int LinearScan::BuildNode(GenTree* tree)
             GenTreeDblCon* dblConst   = tree->AsDblCon();
             double         constValue = dblConst->AsDblCon()->DconValue();
 
-            if (emitter::emitIns_valid_imm_for_fmov(constValue))
+            if (emitter::canEncodeFloatImm8(constValue))
             {
                 // Directly encode constant to instructions.
             }
@@ -812,11 +812,10 @@ int LinearScan::BuildNode(GenTree* tree)
             {
                 // MOVI can broadcast a repeated, encodable vector element without an integer temp.
                 // Keep these immediate checks in sync with CodeGen::genSetRegToConst.
-                simd16_t val = vecCon->gtSimd16Val;
-                bool     canEncode =
-                    (vecCon->IsBroadcast(TYP_INT) && emitter::emitIns_valid_imm_for_movi(val.i32[0], EA_4BYTE)) ||
-                    (vecCon->IsBroadcast(TYP_SHORT) && emitter::emitIns_valid_imm_for_movi(val.i16[0], EA_2BYTE)) ||
-                    (vecCon->IsBroadcast(TYP_BYTE) && emitter::emitIns_valid_imm_for_movi(val.i8[0], EA_1BYTE));
+                simd16_t val   = vecCon->gtSimd16Val;
+                bool canEncode = (vecCon->IsBroadcast(TYP_INT) && emitter::canEncodeMoviImm(val.i32[0], EA_4BYTE)) ||
+                                 (vecCon->IsBroadcast(TYP_SHORT) && emitter::canEncodeMoviImm(val.i16[0], EA_2BYTE)) ||
+                                 (vecCon->IsBroadcast(TYP_BYTE) && emitter::canEncodeMoviImm(val.i8[0], EA_1BYTE));
 
                 if (!canEncode)
                 {
@@ -1364,7 +1363,7 @@ int LinearScan::BuildNode(GenTree* tree)
                 // ARM64 does not support both Index and offset so we need an internal register
                 buildInternalIntRegisterDefForNode(tree);
             }
-            else if (!emitter::emitIns_valid_imm_for_add(cns, EA_8BYTE))
+            else if (!emitter::canEncodeAddSubImm(cns))
             {
                 // This offset can't be contained in the add instruction, so we need an internal register
                 buildInternalIntRegisterDefForNode(tree);

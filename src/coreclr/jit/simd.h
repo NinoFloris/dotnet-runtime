@@ -2840,11 +2840,11 @@ struct Arm64SimdScalableConstInfo
 
         if (baseType == TYP_FLOAT)
         {
-            return TEmitter::emitIns_valid_imm_for_fmov(simdVal.gtSimdScalableIndexF32[0]);
+            return TEmitter::canEncodeFloatImm8(simdVal.gtSimdScalableIndexF32[0]);
         }
 
         assert(baseType == TYP_DOUBLE);
-        return TEmitter::emitIns_valid_imm_for_fmov(simdVal.gtSimdScalableIndexF64[0]);
+        return TEmitter::canEncodeFloatImm8(simdVal.gtSimdScalableIndexF64[0]);
     }
 };
 

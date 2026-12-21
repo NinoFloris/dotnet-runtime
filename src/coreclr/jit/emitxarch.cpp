@@ -20207,8 +20207,8 @@ emitter::insFormat emitter::ExtractMemoryFormat(insFormat insFmt) const
 }
 
 #ifdef TARGET_AMD64
-// true if this 'imm' can be encoded as a input operand to a ccmp instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_ccmp(INT64 imm)
+// True if this 'imm' can be encoded as a input operand to a ccmp instruction
+/*static*/ bool emitter::canEncodeCcmpImm(INT64 imm)
 {
     return (((INT32)imm) == imm);
 }

@@ -268,16 +268,16 @@ void CodeGen::genPopCalleeSavedRegistersAndFreeLclFrame(bool jmpEpilog)
         // use a scratch reg. So just do two subtracts if necessary.
         //
         int spAdjust = tier0FrameSize;
-        if (!GetEmitter()->emitIns_valid_imm_for_add(tier0FrameSize, EA_PTRSIZE))
+        if (!emitter::canEncodeAddSubImm(tier0FrameSize))
         {
             const int lowPart  = spAdjust & 0xFFF;
             const int highPart = spAdjust - lowPart;
-            assert(GetEmitter()->emitIns_valid_imm_for_add(highPart, EA_PTRSIZE));
+            assert(emitter::canEncodeAddSubImm(highPart));
             GetEmitter()->emitIns_R_R_I(INS_add, EA_PTRSIZE, REG_SPBASE, REG_SPBASE, highPart);
             m_compiler->unwindAllocStack(highPart);
             spAdjust = lowPart;
         }
-        assert(GetEmitter()->emitIns_valid_imm_for_add(spAdjust, EA_PTRSIZE));
+        assert(emitter::canEncodeAddSubImm(spAdjust));
         GetEmitter()->emitIns_R_R_I(INS_add, EA_PTRSIZE, REG_SPBASE, REG_SPBASE, spAdjust);
         m_compiler->unwindAllocStack(spAdjust);
     }
@@ -333,43 +333,43 @@ bool CodeGen::genInstrWithConstant(instruction ins,
                 imm = -imm;
                 ins = (ins == INS_add) ? INS_sub : INS_add;
             }
-            immFitsInIns = emitter::emitIns_valid_imm_for_add(imm, size);
+            immFitsInIns = emitter::canEncodeAddSubImm(imm);
             break;
 
         case INS_strb:
             assert(size == EA_1BYTE);
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, EA_1BYTE);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, EA_1BYTE);
             break;
 
         case INS_strh:
             assert(size == EA_2BYTE);
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, EA_2BYTE);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, EA_2BYTE);
             break;
 
         case INS_str:
             // reg1 is a source register for store instructions
             assert(tmpReg != reg1); // regTmp can not match any source register
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, size);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, size);
             break;
 
         case INS_ldrb:
         case INS_ldrsb:
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, EA_1BYTE);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, EA_1BYTE);
             break;
 
         case INS_ldrh:
         case INS_ldrsh:
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, EA_2BYTE);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, EA_2BYTE);
             break;
 
         case INS_ldrsw:
             assert(size == EA_4BYTE);
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, EA_4BYTE);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, EA_4BYTE);
             break;
 
         case INS_ldr:
             assert((size == EA_4BYTE) || (size == EA_8BYTE) || (size == EA_16BYTE));
-            immFitsInIns = emitter::emitIns_valid_imm_for_ldst_offset(imm, size);
+            immFitsInIns = emitter::canEncodeLoadOrStoreOffset(imm, size);
             break;
 
         default:
@@ -1589,7 +1589,7 @@ void CodeGen::instGen_Set_Reg_To_Base_Plus_Imm(emitAttr       size,
     // Otherwise, use "mov dstReg, #imm", followed by "add dstReg, baseReg, dstReg".
     // Keep baseReg as the second operand in the fallback since it can be SP.
 
-    if (emitter::emitIns_valid_imm_for_add(imm, size))
+    if (emitter::canEncodeAddSubImm(imm))
     {
         GetEmitter()->emitIns_R_R_I(INS_add, size, dstReg, baseReg, imm);
     }
@@ -1760,7 +1760,7 @@ void CodeGen::genSetRegToConst(regNumber targetReg, var_types targetType, GenTre
                 // We will just zero out the entire vector register for both float and double
                 emit->emitIns_R_I(INS_movi, EA_16BYTE, targetReg, 0x00, INS_OPTS_16B);
             }
-            else if (emitter::emitIns_valid_imm_for_fmov(constValue))
+            else if (emitter::canEncodeFloatImm8(constValue))
             {
                 // We can load the FP constant using the fmov FP-immediate for this constValue
                 emit->emitIns_R_F(INS_fmov, size, targetReg, constValue);
@@ -1809,17 +1809,15 @@ void CodeGen::genSetRegToConst(regNumber targetReg, var_types targetType, GenTre
                     else
                     {
                         simd16_t val = vecCon->gtSimd16Val;
-                        if (vecCon->IsBroadcast(TYP_INT) && emitter::emitIns_valid_imm_for_movi(val.i32[0], EA_4BYTE))
+                        if (vecCon->IsBroadcast(TYP_INT) && emitter::canEncodeMoviImm(val.i32[0], EA_4BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i32[0], is8 ? INS_OPTS_2S : INS_OPTS_4S);
                         }
-                        else if (vecCon->IsBroadcast(TYP_SHORT) &&
-                                 emitter::emitIns_valid_imm_for_movi(val.i16[0], EA_2BYTE))
+                        else if (vecCon->IsBroadcast(TYP_SHORT) && emitter::canEncodeMoviImm(val.i16[0], EA_2BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i16[0], is8 ? INS_OPTS_4H : INS_OPTS_8H);
                         }
-                        else if (vecCon->IsBroadcast(TYP_BYTE) &&
-                                 emitter::emitIns_valid_imm_for_movi(val.i8[0], EA_1BYTE))
+                        else if (vecCon->IsBroadcast(TYP_BYTE) && emitter::canEncodeMoviImm(val.i8[0], EA_1BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i8[0], is8 ? INS_OPTS_8B : INS_OPTS_16B);
                         }
