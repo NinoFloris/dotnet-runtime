@@ -963,6 +963,9 @@ static regNumber encodingSPtoZR(regNumber reg)
 //  For the given 'ins' returns the reverse instruction, if one exists, otherwise returns INS_INVALID
 static instruction insReverse(instruction ins);
 
+// Normalize the opcode and immediate for ADD, SUB, CMP or CMN and return the shift option.
+static insOpts encodeAddSubImm(instruction& ins, ssize_t& imm);
+
 //  For the given 'datasize' and 'elemsize' returns the insOpts that specifies the vector register arrangement
 static insOpts optMakeArrangement(emitAttr datasize, emitAttr elemsize);
 
@@ -1030,7 +1033,8 @@ static unsigned getMovImmInstructionCount(INT64 imm, emitAttr size, bool* useMov
 static bool canEncodeMoviImm(INT64 imm, emitAttr elemsize);
 
 // True if 'imm' can be encoded by ADD, SUB, CMP or CMN, reversing the opcode for negative values.
-static bool canEncodeAddSubImm(INT64 imm);
+// If requested, report whether the immediate needs a 12-bit left shift.
+static bool canEncodeAddSubImm(INT64 imm, bool* shiftBy12 = nullptr);
 
 // True if this 'imm' can be encoded as the offset in a ldr/str instruction
 static bool canEncodeLoadOrStoreOffset(INT64 imm, emitAttr attr);
@@ -1043,9 +1047,6 @@ static bool canEncodeCcmpImm(INT64 imm);
 
 // True if 'imm' can be encoded as an offset in a ldp/stp instruction
 static bool canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr size);
-
-// true if 'imm' can use the left shifted by 12 bits encoding
-static bool canEncodeWithShiftImmBy12(INT64 imm);
 
 // Normalize the 'imm' so that the upper bits, as defined by 'size' are zero
 static INT64 normalizeImm64(INT64 imm, emitAttr size);

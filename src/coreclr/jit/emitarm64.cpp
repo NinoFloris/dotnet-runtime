@@ -2501,14 +2501,47 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 // canEncodeAddSubImm: ADD, SUB and their comparison aliases accept a 12-bit
 // immediate, optionally shifted left by 12. Negative values reverse the opcode.
 //
-/*static*/ bool emitter::canEncodeAddSubImm(INT64 imm)
+/*static*/ bool emitter::canEncodeAddSubImm(INT64 imm, bool* shiftBy12)
 {
-    if (unsigned_abs(imm) <= 0x0fff)
-        return true;
-    else if (canEncodeWithShiftImmBy12(imm)) // Try the shifted by 12 encoding
-        return true;
+    // Take the magnitude in unsigned arithmetic so INT64_MIN is well-defined.
+    const UINT64     magnitude = (imm < 0) ? (0 - static_cast<UINT64>(imm)) : static_cast<UINT64>(imm);
+    constexpr UINT64 imm12     = 0xFFF;
+    const bool       shifted   = magnitude > imm12;
+    if (shifted && ((magnitude & ~(imm12 << 12)) != 0))
+    {
+        return false;
+    }
 
-    return false;
+    if (shiftBy12 != nullptr)
+    {
+        *shiftBy12 = shifted;
+    }
+    return true;
+}
+
+//------------------------------------------------------------------------
+// encodeAddSubImm: Normalize an encodable immediate and return its shift option.
+//
+/*static*/ insOpts emitter::encodeAddSubImm(instruction& ins, ssize_t& imm)
+{
+    bool shiftBy12;
+    if (!canEncodeAddSubImm(imm, &shiftBy12))
+    {
+        unreached();
+    }
+
+    if (imm < 0)
+    {
+        ins = insReverse(ins);
+        imm = -imm;
+    }
+
+    if (shiftBy12)
+    {
+        imm >>= 12;
+    }
+    assert(isValidUimm<12>(imm));
+    return shiftBy12 ? INS_OPTS_LSL12 : INS_OPTS_NONE;
 }
 
 // True if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
@@ -2706,33 +2739,6 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     wmask = Replicate_helper(wmask, elemWidth, size);
 
     return wmask;
-}
-
-/*****************************************************************************
- *
- *  Check if an immediate can use the left shifted by 12 bits encoding
- */
-
-/*static*/ bool emitter::canEncodeWithShiftImmBy12(INT64 imm)
-{
-    if (imm < 0)
-    {
-        imm = -imm; // convert to unsigned
-    }
-
-    if (imm < 0)
-    {
-        return false; // Must be MIN_INT64
-    }
-
-    if ((imm & 0xfff) != 0) // Now the low 12 bits all have to be zero
-    {
-        return false;
-    }
-
-    imm >>= 12; // shift right by 12 bits
-
-    return (imm <= 0x0fff); // Does it fit in 12 bits
 }
 
 /*****************************************************************************
@@ -4154,36 +4160,9 @@ void emitter::emitIns_R_I(instruction ins,
             assert(insOptsNone(opt));
             assert(isGeneralRegister(reg));
 
-            if (unsigned_abs(imm) <= 0x0fff)
-            {
-                if (imm < 0)
-                {
-                    ins = insReverse(ins);
-                    imm = -imm;
-                }
-                assert(isValidUimm<12>(imm));
-                canEncode = true;
-                fmt       = IF_DI_1A;
-            }
-            else if (canEncodeWithShiftImmBy12(imm)) // Try the shifted by 12 encoding
-            {
-                // Encoding will use a 12-bit left shift of the immediate
-                opt = INS_OPTS_LSL12;
-                if (imm < 0)
-                {
-                    ins = insReverse(ins);
-                    imm = -imm;
-                }
-                assert((imm & 0xfff) == 0);
-                imm >>= 12;
-                assert(isValidUimm<12>(imm));
-                canEncode = true;
-                fmt       = IF_DI_1A;
-            }
-            else
-            {
-                assert(!"Instruction cannot be encoded: IF_DI_1A");
-            }
+            opt       = encodeAddSubImm(ins, imm);
+            canEncode = true;
+            fmt       = IF_DI_1A;
             break;
 
         default:
@@ -5955,34 +5934,8 @@ void emitter::emitIns_R_R_I(instruction     ins,
             reg2 = encodingSPtoZR(reg2);
         }
 
-        if (unsigned_abs(imm) <= 0x0fff)
-        {
-            if (imm < 0)
-            {
-                ins = insReverse(ins);
-                imm = -imm;
-            }
-            assert(isValidUimm<12>(imm));
-            fmt = IF_DI_2A;
-        }
-        else if (canEncodeWithShiftImmBy12(imm)) // Try the shifted by 12 encoding
-        {
-            // Encoding will use a 12-bit left shift of the immediate
-            opt = INS_OPTS_LSL12;
-            if (imm < 0)
-            {
-                ins = insReverse(ins);
-                imm = -imm;
-            }
-            assert((imm & 0xfff) == 0);
-            imm >>= 12;
-            assert(isValidUimm<12>(imm));
-            fmt = IF_DI_2A;
-        }
-        else
-        {
-            assert(!"Instruction cannot be encoded: IF_DI_2A");
-        }
+        opt = encodeAddSubImm(ins, imm);
+        fmt = IF_DI_2A;
     }
 
     assert(fmt != IF_NONE);
