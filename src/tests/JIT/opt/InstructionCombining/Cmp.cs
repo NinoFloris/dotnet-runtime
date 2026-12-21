@@ -80,11 +80,28 @@ namespace TestCompare
                 fail = true;
             }
 
+            byte[] data = new byte[0x11001];
+            data[0x11000] = 21;
+            if (CmpBoundsWithShiftedImmediate(data, data) != 42)
+            {
+                fail = true;
+            }
+
             if (fail)
             {
                 return 101;
             }
             return 100;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int CmpBoundsWithShiftedImmediate(byte[] a, byte[] b)
+        {
+            // Each bounds check can encode the index directly, even though
+            // materializing it in a shared register would take two instructions.
+            //ARM64-FULL-LINE: cmp {{w[0-9]+}}, #17, LSL #12
+            //ARM64-FULL-LINE: cmp {{w[0-9]+}}, #17, LSL #12
+            return a[0x11000] + b[0x11000];
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

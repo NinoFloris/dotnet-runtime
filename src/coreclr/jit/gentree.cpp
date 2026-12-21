@@ -6130,6 +6130,29 @@ static void SetIndirectStoreEvalOrder(Compiler* comp, GenTreeIndir* store, bool*
     store->SetReverseOp();
 }
 
+#ifdef TARGET_ARM64
+// A shifted immediate can require multiple moves on its own but fold directly
+// into an ADD, SUB or compare. Try the operands in the same order as lowering.
+static void AdjustShiftedImmediateCost(Compiler* comp, GenTree* operand, GenTree* alternate)
+{
+    if ((alternate != nullptr) && !operand->IsCnsIntOrI())
+    {
+        operand = alternate;
+    }
+
+    if (!operand->IsCnsIntOrI() || (operand->GetCostEx() <= 1))
+    {
+        return;
+    }
+
+    GenTreeIntCon* const cns = operand->AsIntCon();
+    if (!cns->ImmedValNeedsReloc(comp) && emitter::canEncodeAddSubImm(cns->IconValue()))
+    {
+        cns->SetCosts(1, 2);
+    }
+}
+#endif
+
 /*****************************************************************************
  *
  *  Given a tree, figure out the order in which its sub-operands should be
@@ -6351,15 +6374,17 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 8;
                     costEx = 2;
                 }
-                else if (emitter::canEncodeAddSubImm(imm))
-                {
-                    costSz = 2;
-                    costEx = 1;
-                }
                 else
                 {
-                    costEx = emitter::getMovImmInstructionCount(imm, size);
-                    costSz = 4 * costEx;
+                    const unsigned instructionCount = emitter::getMovImmInstructionCount(imm, size);
+                    costEx                          = instructionCount;
+                    costSz                          = 4 * instructionCount;
+
+                    // Discount small immediates that can often fold into the parent instruction.
+                    if ((instructionCount == 1) && emitter::canEncodeAddSubImm(imm))
+                    {
+                        costSz = 2;
+                    }
                 }
             }
                 goto COMMON_CNS;
@@ -7507,6 +7532,9 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
 
             case GT_ADD:
             case GT_SUB:
+#ifdef TARGET_ARM64
+                AdjustShiftedImmediateCost(this, op2, (oper == GT_ADD) ? op1 : nullptr);
+#endif
                 if (isflt)
                 {
 #if defined(TARGET_XARCH)
@@ -7562,6 +7590,9 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
             case GT_LE:
             case GT_GE:
             case GT_GT:
+#ifdef TARGET_ARM64
+                AdjustShiftedImmediateCost(this, op2, op1);
+#endif
                 if (varTypeIsFloating(op1->TypeGet()))
                 {
 #if defined(TARGET_XARCH)
@@ -7583,6 +7614,9 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 break;
 
             case GT_BOUNDS_CHECK:
+#ifdef TARGET_ARM64
+                AdjustShiftedImmediateCost(this, op1, op2);
+#endif
                 costEx = 4; // cmp reg,reg and jae throw (not taken)
                 costSz = 7; // jump to cold section
                 // Bounds check nodes used to not be binary, thus GTF_REVERSE_OPS was not enabled for them. This
