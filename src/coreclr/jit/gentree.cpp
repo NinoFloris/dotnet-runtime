@@ -6356,7 +6356,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 2;
                     costEx = 1;
                 }
-                else if (emitter::emitIns_valid_imm_for_mov(imm, size))
+                else if (emitter::getMovImmInstructionCount(imm, size) == 1)
                 {
                     costSz = 4;
                     costEx = 1;

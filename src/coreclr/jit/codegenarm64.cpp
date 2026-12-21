@@ -1625,42 +1625,18 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
     }
     else
     {
-        emitAttr immSize = EA_SIZE(size);
-
-        if (emitter::emitIns_valid_imm_for_mov(imm, immSize))
+        const emitAttr immSize = EA_SIZE(size);
+        bool           useMovn;
+        if (emitter::getMovImmInstructionCount(imm, immSize, &useMovn) == 1)
         {
             GetEmitter()->emitIns_R_I(INS_mov, size, reg, imm, INS_OPTS_NONE,
                                       INS_SCALABLE_OPTS_NONE DEBUGARG(targetHandle) DEBUGARG(gtFlags));
         }
         else
         {
-            // Arm64 allows any arbitrary 16-bit constant to be loaded into a register halfword
-            // There are three forms
-            //    movk which loads into any halfword preserving the remaining halfwords
-            //    movz which loads into any halfword zeroing the remaining halfwords
-            //    movn which loads into any halfword zeroing the remaining halfwords then bitwise inverting the register
-            // In some cases it is preferable to use movn, because it has the side effect of filling the other halfwords
-            // with ones
-
-            // Determine whether movn or movz will require the fewest instructions to populate the immediate
-            int preferMovn = 0;
-
-            for (int i = (immSize == EA_8BYTE) ? 48 : 16; i >= 0; i -= 16)
-            {
-                if (uint16_t(imm >> i) == 0xffff)
-                    ++preferMovn; // a single movk 0xffff could be skipped if movn was used
-                else if (uint16_t(imm >> i) == 0x0000)
-                    --preferMovn; // a single movk 0 could be skipped if movz was used
-            }
-
-            // Select the first instruction.  Any additional instruction will use movk
-            instruction ins = (preferMovn > 0) ? INS_movn : INS_movz;
-
-            // Initial movz or movn will fill the remaining bytes with the skipVal
-            // This can allow skipping filling a halfword
-            uint16_t skipVal = (preferMovn > 0) ? 0xffff : 0;
-
-            unsigned bits = (immSize == EA_8BYTE) ? 64 : 32;
+            instruction    ins     = useMovn ? INS_movn : INS_movz;
+            const uint16_t skipVal = useMovn ? 0xFFFF : 0;
+            unsigned       bits    = (immSize == EA_8BYTE) ? 64 : 32;
 
             // Iterate over imm examining 16 bits at a time
             for (unsigned i = 0; i < bits; i += 16)
@@ -1685,9 +1661,8 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
                 }
             }
 
-            // We must emit a movn or movz or we have not done anything
-            // The cases which hit this assert should be (emitIns_valid_imm_for_mov() == true) and
-            // should not be in this else condition
+            // We must emit a movn or movz or we have not done anything.
+            // If every halfword matched skipVal, getMovImmInstructionCount would have returned 1.
             assert(ins == INS_movk);
         }
         // The caller may have requested that the flags be set on this mov (rarely/never)

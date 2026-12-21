@@ -2427,24 +2427,39 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
     return code;
 }
 
-// true if this 'imm' can be encoded as a input operand to a mov instruction
-/*static*/ bool emitter::emitIns_valid_imm_for_mov(INT64 imm, emitAttr size)
+//------------------------------------------------------------------------
+// getMovImmInstructionCount: Count the instructions needed to load a
+// non-relocatable integer constant into a register of the specified width.
+// If requested, report whether a multi-instruction sequence starts with MOVN.
+//
+/*static*/ unsigned emitter::getMovImmInstructionCount(INT64 imm, emitAttr size, bool* useMovn)
 {
-    // Check for "MOV (wide immediate)".
-    if (canEncodeHalfwordImm(imm, size))
-        return true;
+    assert(isValidGeneralDatasize(size));
 
-    // Next try the ones-complement form of 'halfword immediate' imm(i16,hw),
-    // namely "MOV (inverted wide immediate)".
-    ssize_t notOfImm = NOT_helper(imm, getBitWidth(size));
-    if (canEncodeHalfwordImm(notOfImm, size))
-        return true;
+    // MOVZ fills the other halfwords with zeroes, MOVN with ones. Each
+    // remaining halfword that differs from the fill needs a MOVK.
+    const unsigned halfwords = (size == EA_8BYTE) ? 4 : 2;
+    unsigned       zeroes    = 0;
+    unsigned       ones      = 0;
+    for (unsigned i = 0; i < halfwords; i++)
+    {
+        const uint16_t part = static_cast<uint16_t>(imm >> (16 * i));
+        zeroes += (part == 0);
+        ones += (part == 0xFFFF);
+    }
 
-    // Finally try "MOV (bitmask immediate)" imm(N,r,s)
-    if (canEncodeBitMaskImm(imm, size))
-        return true;
+    unsigned count = halfwords - max(zeroes, ones);
+    if ((count <= 1) || canEncodeBitMaskImm(imm, size))
+    {
+        // This includes zero and -1, which still need one instruction.
+        count = 1;
+    }
 
-    return false;
+    if (useMovn != nullptr)
+    {
+        *useMovn = (count > 1) && (ones > zeroes);
+    }
+    return count;
 }
 
 // Check whether MOVI or MVNI can encode the immediate.

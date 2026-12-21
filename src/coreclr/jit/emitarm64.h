@@ -1022,8 +1022,9 @@ static unsigned insGetRegisterListSize(instruction ins);
 /************************************************************************/
 
 public:
-// true if this 'imm' can be encoded as a input operand to a mov instruction
-static bool emitIns_valid_imm_for_mov(INT64 imm, emitAttr size);
+// Count the instructions needed to load a non-relocatable integer constant.
+// If requested, report whether a multi-instruction sequence starts with MOVN.
+static unsigned getMovImmInstructionCount(INT64 imm, emitAttr size, bool* useMovn = nullptr);
 
 // True if 'imm' can be encoded by MOVI or MVNI for the given element size.
 static bool canEncodeMoviImm(INT64 imm, emitAttr elemsize);
