@@ -6356,44 +6356,10 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 2;
                     costEx = 1;
                 }
-                else if (emitter::getMovImmInstructionCount(imm, size) == 1)
-                {
-                    costSz = 4;
-                    costEx = 1;
-                }
                 else
                 {
-                    // Arm64 allows any arbitrary 16-bit constant to be loaded into a register halfword
-                    // There are three forms
-                    //    movk which loads into any halfword preserving the remaining halfwords
-                    //    movz which loads into any halfword zeroing the remaining halfwords
-                    //    movn which loads into any halfword zeroing the remaining halfwords then bitwise inverting
-                    //    the register
-                    // In some cases it is preferable to use movn, because it has the side effect of filling the
-                    // other halfwords
-                    // with ones
-
-                    // Determine whether movn or movz will require the fewest instructions to populate the immediate
-                    bool preferMovz       = false;
-                    bool preferMovn       = false;
-                    int  instructionCount = 4;
-
-                    for (int i = (size == EA_8BYTE) ? 48 : 16; i >= 0; i -= 16)
-                    {
-                        if (!preferMovn && (uint16_t(imm >> i) == 0x0000))
-                        {
-                            preferMovz = true; // by using a movk to start we can save one instruction
-                            instructionCount--;
-                        }
-                        else if (!preferMovz && (uint16_t(imm >> i) == 0xffff))
-                        {
-                            preferMovn = true; // by using a movn to start we can save one instruction
-                            instructionCount--;
-                        }
-                    }
-
-                    costEx = instructionCount;
-                    costSz = 4 * instructionCount;
+                    costEx = emitter::getMovImmInstructionCount(imm, size);
+                    costSz = 4 * costEx;
                 }
             }
                 goto COMMON_CNS;
