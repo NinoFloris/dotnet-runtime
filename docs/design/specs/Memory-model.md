@@ -43,23 +43,27 @@ These facilities ensure fault-free access to potentially unaligned locations, bu
 As of this writing there is no specific support for operating with incoherent memory, device memory or similar. Passing non-ordinary memory to the runtime by the means of pointer operations or native interop results in Undefined Behavior.
 
 ## Side-effects and optimizations of memory accesses
-.NET runtime assumes that the side-effects of memory reads and writes include only observing and changing values at specified memory locations. This applies to all reads and writes - volatile or not. **This is different from ECMA model.**
+The .NET runtime assumes that the side effects of memory reads and writes are limited to observing or changing values at the specified memory locations and imposing the [ordering constraints](#order-of-memory-operations) described below. **This differs from the ECMA model.**
+
+Optimizations must preserve the acquire semantics of volatile reads and the release semantics of volatile writes, subject to the [exception for thread-local memory accesses](#thread-local-memory-accesses).
 
 As a consequence:
 * Speculative writes are not allowed.
 * Reads cannot be introduced.
-* Unused reads can be elided. (note: if a read can cause a fault it is not "unused")
+* A non-faulting read whose value is unused can be elided. Its other observable effects must still be preserved.
 * Adjacent non-volatile reads from the same location can be coalesced.
 * Adjacent non-volatile writes to the same location can be coalesced.
 
 The practical motivations for these rules are:
 - We can't allow speculative writes as we consider changing the value to be observable, thus effects of a speculative write may not be possible to undo.
 - A read cannot be re-done, since it could fetch a different value and thus introduce a data race that the program did not have.
-- Reading from a variable and not observing side-effects of the read is the same as not performing a read, thus unused reads can be removed.
+- If a read cannot fault and its value cannot affect the program's behavior, the runtime can skip fetching the value.
 - Coalescing of adjacent ordinary memory accesses to the same location is ok because most programs do not rely on presence of data races thus, unlike introducing, removing data races is ok. Programs that do rely on observing data races shall use `volatile` accesses.
 
+**Example:** Consider `Volatile.Read(ref state) & mask`, where `state` is shared by multiple threads. Proving that `mask` is zero makes the value returned by `Volatile.Read` redundant. This alone does not establish that the read's acquire semantics are redundant. The runtime is free to choose how to preserve those semantics. For example, it may rely on an existing acquire, strengthen an adjacent read, insert a fence, or decide to retain the original volatile read.
+
 ## Thread-local memory accesses
-It may be possible for an optimizing compiler to prove that some data is accessible only by a single thread. In such case it is permitted to perform further optimizations such as duplicating or removal of memory accesses.
+If the compiler can prove that only one thread can access the data, it may perform additional optimizations such as duplicating or removing accesses to that data. It may also omit volatile semantics for those accesses.
 
 ## Cross-thread access to local variables
 -	There is no type-safe mechanism for accessing locations on one thread’s stack from another thread.
@@ -67,9 +71,9 @@ It may be possible for an optimizing compiler to prove that some data is accessi
 
 ## Order of memory operations
 * **Ordinary memory accesses**
-The effects of ordinary reads and writes can be reordered as long as that preserves single-thread consistency. Such reordering can happen both due to code generation strategy of the compiler or due to weak memory ordering in the hardware.
+Ordinary reads and writes may be reordered as long as single-thread consistency and the other ordering guarantees of this model, including acquire and release semantics, are preserved. Such reordering can result from the compiler's choice of instruction order or from weak memory ordering in the hardware.
 
-* **Volatile reads** have "acquire semantics" - no read or write that is later in the program order may be speculatively executed ahead of a volatile read.
+* **Volatile reads** have "acquire semantics" - no read or write that is later in the program order may be speculatively executed ahead of a volatile read. These semantics apply even if the volatile read is [elided](#side-effects-and-optimizations-of-memory-accesses).
   Operations with acquire semantics:
      - IL load instructions with `volatile.` prefix when instruction supports such prefix
      - `System.Threading.Volatile.Read`
@@ -77,7 +81,7 @@ The effects of ordinary reads and writes can be reordered as long as that preser
      - `System.Threading.Volatile.ReadBarrier` (applies to all prior reads)
      - Acquiring a lock (`System.Threading.Monitor.Enter` or entering a synchronized method, applies to all prior reads)
 
-* **Volatile writes** have "release semantics" - the effects of a volatile write will not be observable before effects of all previous, in program order, reads and writes become observable.
+* **Volatile writes** have "release semantics" - a volatile write cannot become observable before the effects of all preceding reads and writes in program order become observable. These semantics apply even if a later write overwrites the value. The [coalescing rule](#side-effects-and-optimizations-of-memory-accesses) applies only to non-volatile writes.
   Operations with release semantics:
      - IL store instructions with `volatile.` prefix when such prefix is supported
      - `System.Threading.Volatile.Write`
@@ -96,7 +100,7 @@ Note that volatile semantics does not by itself imply that operation is atomic o
 
 `volatile.` and `unaligned.` IL prefixes can be combined where both are permitted.
 
-It may be possible for an optimizing compiler to prove that some data is accessible only by a single thread. In such case it is permitted to omit volatile semantics when accessing such data.
+An optimizing compiler may be able to prove that some data is accessible only by a single thread. In that case, it may omit volatile semantics when accessing that data.
 
 * **Full-fence operations**
   Full-fence operations have "full-fence semantics" - effects of reads and writes must be observable no later or no earlier than a full-fence operation according to their relative program order.
@@ -163,7 +167,7 @@ That applies even for locations targeted by overlapping aligned reads and writes
 
 *	It may be possible for a thread to see its own writes before they appear to other cores (store buffer forwarding), as long as the single-thread consistency is not violated.
 
-*	The memory managed by the runtime is ordinary memory (not device register file or the like) and the only side-effects of memory operations are storing and reading of values.
+*	The runtime manages ordinary memory. Reads and writes to this memory have no side effects beyond the value and ordering effects described above. For example, reading a memory location does not clear it as reading a device register might.
 
 *	It is possible to implement release consistency memory model.
 Either the platform defaults to release consistency or stronger (that is, x64 is TSO, which is stronger), or provides means to implement release consistency via fencing operations.
